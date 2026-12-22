@@ -9,7 +9,7 @@ import { Button, C, Chip, Field, Row, T } from '../ui';
 
 export function ReviewScreen() {
   const nav = useNav();
-  const { pending: p, setPending, settings: s, addPhotos } = useStore();
+  const { pending: p, setPending, settings: s, set, addPhotos } = useStore();
   const [busy, setBusy] = useState(false);
   useEffect(() => { if (!p) nav.back(); }, []);
   if (!p) return null;
@@ -30,7 +30,8 @@ export function ReviewScreen() {
     }
   };
   return (
-    <Page title="Check photo" onBack={nav.back} picture={(w, h) => <StampedImage uri={p.uri} w={p.w} h={p.h} maxW={w} maxH={h} meta={meta} settings={s} />}>
+    <Page title="Check photo" onBack={nav.back} picture={(w, h) => <StampedImage uri={p.uri} w={p.w} h={p.h} maxW={w} maxH={h} meta={meta} settings={s} onMove={(posX, posY) => set({ posX, posY })} />}>
+      <T size={14} color={C.soft} style={{ marginTop: 8, textAlign: 'center' }}>Drag the stamp to move it.</T>
       {meta.lat == null && <T color={C.weak} style={{ marginTop: 12 }}>{p.uploaded ? 'This photo has no location in its file.' : 'There was no GPS position when this was taken.'} Add one, or save it marked “Location not recorded”.</T>}
       <Field label="Note" value={meta.note} onChangeText={(note) => edit({ note })} maxLength={120} />
       {s.projectsOn && s.projects.length > 0 && <>

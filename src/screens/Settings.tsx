@@ -3,7 +3,9 @@ import { useNav } from '../nav';
 import { Page } from '../Page';
 import { deleteLogo, pickLogo } from '../photos';
 import { useStore } from '../store';
-import { Button, Field, Row, Toggle } from '../ui';
+import { playSound } from '../sound';
+import type { SoundName } from '../types';
+import { Button, Field, Row, Segment, Toggle } from '../ui';
 
 export function SettingsScreen() {
   const nav = useNav();
@@ -18,6 +20,8 @@ export function SettingsScreen() {
   };
   return (
     <Page title="Settings" onBack={nav.back}>
+      <Toggle title="Shutter sound" detail="Silent when your phone is on silent. Phones sold in some countries always play their own sound." value={s.soundOn} onChange={(soundOn) => { set({ soundOn }); if (soundOn) playSound(s.sound); }} />
+      {s.soundOn && <Segment<SoundName> options={{ click: 'Click', soft: 'Soft', beep: 'Beep' }} value={s.sound} onChange={(sound) => { set({ sound }); playSound(sound); }} />}
       <Toggle title="Projects" detail="Group photos by site or client and print the project name." value={s.projectsOn} onChange={(projectsOn) => set({ projectsOn })} />
       {s.projectsOn && <Row><Button title={s.project ? `Project: ${s.project}` : 'Choose a project'} onPress={() => nav.push({ name: 'project' })} /></Row>}
       <Toggle title="Logo and company" detail="Print your logo and company name on every new stamp." value={s.logoOn} onChange={(logoOn) => set({ logoOn })} />

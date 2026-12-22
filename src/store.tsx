@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { clearMap } from './map';
 import { clearWorkingCopies, deletePhotoFiles } from './photos';
 import { defaults, type Meta, type Photo, type Settings } from './types';
 
@@ -49,6 +50,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     clearWorkingCopies();
+    clearMap(false);
     (async () => {
       const s = await read<Partial<Settings>>(SETTINGS, {});
       current.current = { ...defaults, ...s, fields: { ...defaults.fields, ...s.fields } };

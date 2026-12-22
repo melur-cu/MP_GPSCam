@@ -3,11 +3,13 @@ import { coords, facing, quality, timeLine } from './format.ts';
 import type { Meta, Settings } from './types';
 
 type SkiaApi = typeof SkiaValue;
-type Look = Pick<Settings, 'style' | 'fields' | 'dms' | 'feet'>;
-interface Options { logo?: SkImage | null; fonts?: SkTypefaceFontProvider; family?: string }
+type Look = Pick<Settings, 'style' | 'fields' | 'dms' | 'feet' | 'posX' | 'posY' | 'size'>;
+export interface Box { x: number; y: number; w: number; h: number; /** Free space the stamp can move in. */ roomX: number; roomY: number }
+const SIZES = { small: 0.78, medium: 1, large: 1.25 };
+interface Options { logo?: SkImage | null; /** Street map; without one the tile shows a coordinate grid. */ map?: SkImage | null; fonts?: SkTypefaceFontProvider; family?: string }
 
 /** The lines a stamp prints, in order: [text, size, bold]. */
-export function stampLines(m: Meta, s: Look): [string, number, boolean][] {
+export function stampLines(m: Meta, s: Pick<Look, 'fields' | 'dms' | 'feet'>): [string, number, boolean][] {
   const f = s.fields;
   const out: [string, number, boolean][] = [];
   const add = (on: boolean, text: string, size: number, bold: boolean) => { if (on && text) out.push([text, size, bold]); };
@@ -24,28 +26,29 @@ export function stampLines(m: Meta, s: Look): [string, number, boolean][] {
 /**
  * Draws the stamp onto any canvas. The live preview and the saved file both use this,
  * so what is seen in the viewfinder is what is saved.
+ * Returns where the stamp landed, so that it can be dragged.
  * Text goes through Skia paragraphs, which shape and fall back to system fonts for every script.
  */
-export function drawStamp(Skia: SkiaApi, c: SkCanvas, W: number, H: number, m: Meta, s: Look, o: Options = {}): void {
-  const u = Math.min(W, H * 0.9) / 720;
+export function drawStamp(Skia: SkiaApi, c: SkCanvas, W: number, H: number, m: Meta, s: Look, o: Options = {}): Box | null {
+  const u = (Math.min(W, H * 0.9) / 720) * SIZES[s.size];
   const wide = W > H;
   const card = s.style === 'card';
   const strip = s.style === 'strip';
   const pad = 20 * u;
   const gap = 5 * u;
-  const margin = card ? 16 * u : 0;
-  const tile = card && s.fields.tile && !m.hide ? 160 * u : 0;
+  const edge = Math.min(W, H) / 45;
+  const margin = card ? edge : 0;
+  const tile = card && s.fields.tile && !m.hide ? 176 * u : 0;
   const logo = m.brand ? o.logo ?? null : null;
   const headH = logo || (m.brand && m.company) ? 46 * u : 0;
-  const right = card && wide ? margin + (W - 2 * margin) * 0.68 : W - margin;
-  const x = margin + pad + (tile ? tile + 18 * u : 0);
+  const inset = pad + (tile ? tile + 18 * u : 0);
   const two = strip && wide;
-  const colW = two ? (W - 3 * pad) / 2 : right - x - pad;
+  const colW = two ? (W - 3 * pad) / 2 : (wide && !strip ? 0.68 : 1) * (W - 2 * margin) - inset - pad;
   const ink = Skia.Color(strip ? '#15140f' : '#ffffff');
 
-  const para = (text: string, size: number, bold: boolean, width: number, lines = 3): SkParagraph => {
+  const para = (text: string, size: number, bold: boolean, width: number, lines = 3, color = ''): SkParagraph => {
     const style = {
-      color: ink,
+      color: color ? Skia.Color(color) : ink,
       fontSize: size * u,
       fontStyle: { weight: bold ? 700 : 400 },
       ...(o.family ? { fontFamilies: [o.family] } : {}),
@@ -58,36 +61,52 @@ export function drawStamp(Skia: SkiaApi, c: SkCanvas, W: number, H: number, m: M
   };
 
   const rows = stampLines(m, s).map(([t, size, bold]) => para(t, size, bold, colW));
-  if (!rows.length && !tile && !headH) return;
+  if (!rows.length && !tile && !headH) return null;
   const height = (a: SkParagraph[]) => a.reduce((n, p) => n + p.getHeight() + gap, 0);
   const lead = headH ? 1.5 : 0;
   const cut = two ? Math.max(0, Math.min(rows.length, Math.ceil((rows.length + lead) / 2 - lead))) : rows.length;
   const textH = Math.max(headH + height(rows.slice(0, cut)), height(rows.slice(cut)));
   const boxH = Math.max(textH, tile) + 2 * pad;
-  const top = H - boxH - margin;
+  const company = m.brand && m.company ? para(m.company, 23, true, colW * (logo ? 0.5 : 1), 1) : null;
+  const logoK = logo ? Math.min((34 * u) / logo.height(), (colW * 0.45) / logo.width()) : 0;
+  const logoW = logo ? logo.width() * logoK + 18 * u : 0;
+  // The box is only as wide as its text, which leaves room to move it sideways.
+  const textW = Math.max(headH ? logoW + (company?.getLongestLine() ?? 0) : 0, ...rows.map((p) => p.getLongestLine()));
+  const boxW = strip ? W : Math.min(W - 2 * margin, textW ? inset + textW + pad + 2 * u : tile + 2 * pad);
+  const roomX = Math.max(0, W - 2 * margin - boxW);
+  const roomY = Math.max(0, H - 2 * margin - boxH);
+  const left = margin + roomX * s.posX;
+  const top = margin + roomY * s.posY;
+  const x = left + inset;
 
   const fill = (color: string) => { const p = Skia.Paint(); p.setAntiAlias(true); p.setColor(Skia.Color(color)); return p; };
-  if (card) c.drawRRect(Skia.RRectXY(Skia.XYWHRect(margin, top, right - margin, boxH), 14 * u, 14 * u), fill('rgba(21,20,15,0.85)'));
+  if (card) c.drawRRect(Skia.RRectXY(Skia.XYWHRect(left, top, boxW, boxH), 14 * u, 14 * u), fill('rgba(21,20,15,0.85)'));
   if (strip) c.drawRect(Skia.XYWHRect(0, top, W, boxH), fill('#ffd400'));
-  if (tile) drawTile(Skia, c, margin + pad, top + (boxH - tile) / 2, tile, m, fill);
+  if (tile) {
+    const tx = left + pad;
+    const ty = top + (boxH - tile) / 2;
+    drawTile(Skia, c, tx, ty, tile, m, fill, m.lat != null ? o.map ?? null : null);
+    if (o.map && m.lat != null) {
+      // The map's licence asks for this credit to stay visible wherever the map is shown.
+      const credit = para('© OpenStreetMap', 13, false, tile, 1, '#15140f');
+      const h = credit.getHeight() + 2 * u;
+      const w = credit.getLongestLine() + 8 * u;
+      c.drawRect(Skia.XYWHRect(tx + tile - w, ty + tile - h, w, h), fill('rgba(255,255,255,0.85)'));
+      credit.paint(c, tx + tile - w + 4 * u, ty + tile - h + u);
+    }
+  }
 
   const start = top + (boxH - textH) / 2;
   let y = start;
   if (headH) {
-    let lx = x;
     if (logo) {
       const h = 34 * u;
-      const k = Math.min(h / logo.height(), (colW * 0.45) / logo.width());
-      const w = logo.width() * k;
-      const hh = logo.height() * k;
+      const w = logo.width() * logoK;
+      const hh = logo.height() * logoK;
       c.drawRRect(Skia.RRectXY(Skia.XYWHRect(x, y, w + 8 * u, h + 4 * u), 4 * u, 4 * u), fill('#ffffff'));
       c.drawImageRect(logo, Skia.XYWHRect(0, 0, logo.width(), logo.height()), Skia.XYWHRect(x + 4 * u, y + 2 * u + (h - hh) / 2, w, hh), fill('#ffffff'));
-      lx += w + 18 * u;
     }
-    if (m.company) {
-      const p = para(m.company, 23, true, x + colW - lx, 1);
-      p.paint(c, lx, y + (38 * u - p.getHeight()) / 2);
-    }
+    company?.paint(c, x + logoW, y + (38 * u - company.getHeight()) / 2);
     y += headH;
   }
   rows.forEach((p, i) => {
@@ -95,16 +114,18 @@ export function drawStamp(Skia: SkiaApi, c: SkCanvas, W: number, H: number, m: M
     p.paint(c, two && i >= cut ? x + colW + pad : x, y);
     y += p.getHeight() + gap;
   });
+  return { x: left, y: top, w: boxW, h: boxH, roomX, roomY };
 }
 
-/** A 0.01° coordinate grid with the photo's position at the pin. Needs no map service or signal. */
-function drawTile(Skia: SkiaApi, c: SkCanvas, x: number, y: number, s: number, m: Meta, fill: (color: string) => ReturnType<SkiaApi['Paint']>) {
+/** The street map, or a 0.01° coordinate grid with the photo's position at the pin. The grid needs no signal. */
+function drawTile(Skia: SkiaApi, c: SkCanvas, x: number, y: number, s: number, m: Meta, fill: (color: string) => ReturnType<SkiaApi['Paint']>, map: SkImage | null) {
   c.save();
   c.clipRect(Skia.XYWHRect(x, y, s, s), 1 /* intersect */, true);
   c.drawRect(Skia.XYWHRect(x, y, s, s), fill('#f4f1e2'));
   const cx = x + s / 2;
-  const cy = y + s * 0.62;
-  if (m.lat != null && m.lon != null) {
+  const cy = y + s * (map ? 0.5 : 0.62);
+  if (map) c.drawImageRectOptions(map, Skia.XYWHRect(0, 0, map.width(), map.height()), Skia.XYWHRect(x, y, s, s), 1 /* linear */, 2 /* linear mipmap */, fill('#ffffff'));
+  else if (m.lat != null && m.lon != null) {
     const frac = (v: number) => (((v * 100) % 1) + 1) % 1;
     const step = s / 3.2;
     const line = fill('#0b45d9');

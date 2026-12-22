@@ -1,4 +1,6 @@
 export type StampStyle = 'card' | 'strip' | 'plain';
+export type StampSize = 'small' | 'medium' | 'large';
+export type SoundName = 'click' | 'soft' | 'beep';
 export type FieldKey = 'place' | 'coords' | 'alt' | 'heading' | 'time' | 'note' | 'tile';
 
 /** Everything known about one photo. `lat`/`lon` are null when no location was recorded. */
@@ -39,6 +41,14 @@ export interface Settings {
   dms: boolean;
   feet: boolean;
   grid: boolean;
+  /** Where the stamp sits: 0 is left or top, 1 is right or bottom. */
+  posX: number;
+  posY: number;
+  size: StampSize;
+  /** Street map on the stamp, from OpenStreetMap. */
+  mapOn: boolean;
+  soundOn: boolean;
+  sound: SoundName;
   note: string;
   projectsOn: boolean;
   reportOn: boolean;
@@ -59,6 +69,12 @@ export const defaults: Settings = {
   dms: false,
   feet: false,
   grid: false,
+  posX: 0,
+  posY: 1,
+  size: 'medium',
+  mapOn: true,
+  soundOn: true,
+  sound: 'click',
   note: '',
   projectsOn: true,
   reportOn: true,

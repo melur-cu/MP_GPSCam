@@ -3,6 +3,8 @@ import { test } from 'node:test';
 import { readExif, validPosition, writeExif } from '../src/exif.ts';
 import { caption, coords, csv, escapeHtml, facing, fileName, hideLocation, parseCoords, quality, timeLine } from '../src/format.ts';
 
+import { MAP_PX, mapKey, mapTiles } from '../src/mapMath.ts';
+
 const units = { dms: false, feet: false };
 const jpeg = Uint8Array.from([0xff, 0xd8, 0xff, 0xda, 0, 2, 0xff, 0xd9]);
 const meta = (p = {}) => ({ lat: -37.82761, lon: 122.48172, alt: 140.4, acc: 4.2, heading: 45, place: 'Pier', note: 'Check', project: 'Site A', company: '', brand: false, time: new Date(2026, 11, 22, 14, 5, 9).getTime(), late: false, how: '', ...p });
@@ -49,4 +51,13 @@ test('exports are safe to open', () => {
   assert.ok(csv([meta({ note: '=1+1' })]).includes(`"'=1+1"`));
   assert.ok(csv([meta()]).includes('"-37.82761"'));
   assert.equal(escapeHtml('<b>&'), '&#60;b&#62;&#38;');
+});
+test('map squares cover the whole picture', () => {
+  for (const [lat, lon] of [[12.9763, 77.5929], [-33.86, 151.21], [0.0001, 179.9999], [89, -180]]) {
+    const t = mapTiles(lat, lon);
+    assert.ok(t.length >= 1 && t.length <= 9);
+    assert.ok(t.every((q) => q.x >= 0 && q.x < 2 ** 17 && q.y >= 0 && q.y < 2 ** 17));
+    if (Math.abs(lat) < 85) assert.ok(Math.min(...t.map((q) => q.left)) <= 0 && Math.max(...t.map((q) => q.left)) + 256 >= MAP_PX && Math.max(...t.map((q) => q.top)) + 256 >= MAP_PX);
+  }
+  assert.equal(mapKey(12.97631, 77.59291), mapKey(12.97634, 77.59293));
 });

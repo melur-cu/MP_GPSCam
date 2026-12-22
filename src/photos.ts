@@ -5,6 +5,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { Asset, requestPermissionsAsync } from 'expo-media-library';
 import { exifTime, readExif, validPosition, writeExif, type PhotoInfo } from './exif';
 import { fileName } from './format';
+import { mapFor } from './map';
 import { drawStamp } from './stamp';
 import type { Meta, Photo, Settings } from './types';
 
@@ -40,13 +41,14 @@ async function render(rawUri: string, meta: Meta, s: Settings): Promise<Uint8Arr
   const image = await loadImage(rawUri);
   if (!image) throw new Error('The picture could not be opened.');
   const logo = s.logo && meta.brand ? await loadImage(photoUri(s.logo)).catch(() => null) : null;
+  const map = await mapFor(meta, s);
   const w = image.width();
   const h = image.height();
   const surface = Skia.Surface.MakeOffscreen(w, h);
   if (!surface) throw new Error('Not enough memory to stamp this picture.');
   const canvas = surface.getCanvas();
   canvas.drawImage(image, 0, 0);
-  drawStamp(Skia, canvas, w, h, meta, s, { logo });
+  drawStamp(Skia, canvas, w, h, meta, s, { logo, map });
   surface.flush();
   const out = surface.makeImageSnapshot();
   const jpeg = out.encodeToBytes(ImageFormat.JPEG, 92);

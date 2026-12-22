@@ -1,12 +1,13 @@
 {
   "name": "mp-gpscam",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "main": "index.ts",
   "dependencies": {
     "@expo/vector-icons": "^15.1.1",
     "@react-native-async-storage/async-storage": "^2.2.0",
     "@shopify/react-native-skia": "^2.14.0",
     "expo": "~58.1.4",
+    "expo-audio": "~58.0.12",
     "expo-camera": "~58.0.15",
     "expo-clipboard": "~58.0.4",
     "expo-file-system": "~58.0.18",

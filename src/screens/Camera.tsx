@@ -7,6 +7,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { metres } from '../format';
 import { useNav } from '../nav';
 import { normalise, photoUri } from '../photos';
+import { InfoPanel } from '../InfoPanel';
+import { playSound, prepareSound } from '../sound';
 import { StampOverlay } from '../StampedImage';
 import { useStore } from '../store';
 import type { Meta } from '../types';
@@ -22,7 +24,7 @@ const FLASH: FlashMode[] = ['off', 'auto', 'on'];
 
 export function CameraScreen({ gps }: { gps: Gps }) {
   const nav = useNav();
-  const { settings: s, photos, setPending, manual, addPhotos } = useStore();
+  const { settings: s, set, photos, setPending, manual, addPhotos } = useStore();
   const [perm, askCamera] = useCameraPermissions();
   const [facing, setFacing] = useState<CameraType>('back');
   const [flash, setFlash] = useState<FlashMode>('off');
@@ -30,6 +32,7 @@ export function CameraScreen({ gps }: { gps: Gps }) {
   const [now, setNow] = useState(Date.now());
   const [busy, setBusy] = useState('');
   const [live, setLive] = useState(false);
+  const [panel, setPanel] = useState(false);
   const cam = useRef<CameraView>(null);
   const ins = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
@@ -37,6 +40,8 @@ export function CameraScreen({ gps }: { gps: Gps }) {
 
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, []);
   useEffect(() => { if (perm && !perm.granted && perm.canAskAgain) askCamera(); }, [perm?.status]);
+
+  useEffect(() => { if (s.soundOn) prepareSound(s.sound); }, [s.soundOn, s.sound]);
 
   const meta = useMemo<Meta>(() => {
     const f = gps.fix;
@@ -51,9 +56,10 @@ export function CameraScreen({ gps }: { gps: Gps }) {
   const shoot = async () => {
     if (busy || !live) return;
     setBusy('Saving…');
+    if (s.soundOn) playSound(s.sound);
     const taken = { ...meta, time: Date.now() };
     try {
-      const p = await cam.current?.takePictureAsync({ quality: 1 });
+      const p = await cam.current?.takePictureAsync({ quality: 1, shutterSound: false });
       if (!p) throw new Error();
       setPending({ ...(await normalise(p.uri)), meta: taken, uploaded: false });
       nav.push({ name: 'review' });
@@ -119,11 +125,13 @@ export function CameraScreen({ gps }: { gps: Gps }) {
           )}
           {s.grid && [1, 2].map((i) => <View key={i} pointerEvents="none" style={[StyleSheet.absoluteFill, { opacity: 0.55 }]}>
             <View style={{ position: 'absolute', left: (W * i) / 3, width: 1, height: H, backgroundColor: '#fff' }} /><View style={{ position: 'absolute', top: (H * i) / 3, height: 1, width: W, backgroundColor: '#fff' }} /></View>)}
-          <StampOverlay w={W} h={H} meta={meta} settings={s} />
-          <View style={{ position: 'absolute', top: 10, left: 10, right: 10, flexDirection: 'row', justifyContent: 'space-between', gap: 8 }}>
+          <StampOverlay w={W} h={H} meta={meta} settings={s} onMove={(posX, posY) => set({ posX, posY })} />
+          <View pointerEvents="box-none" style={[{ position: 'absolute', left: 10, right: 10, flexDirection: 'row', justifyContent: 'space-between', gap: 8 }, s.posY > 0.5 ? { top: 10 } : { bottom: 10 }]}>
             {s.projectsOn ? <Pressable accessibilityRole="button" onPress={() => nav.push({ name: 'project' })} style={st.tag}><T size={14} lines={1}>{s.project ? `Project: ${s.project}` : 'Add to a project'}</T></Pressable> : <View />}
+            <Pressable accessibilityRole="button" accessibilityLabel="Choose the info on the photo" onPress={() => setPanel(true)} style={[st.tag, { flexShrink: 0, flexDirection: 'row', alignItems: 'center', gap: 6 }]}><MaterialCommunityIcons name="format-list-checks" size={20} color={C.text} /><T size={14}>Info</T></Pressable>
             <Pressable accessibilityRole="button" accessibilityLabel="Zoom" onPress={() => setZoom(zoom >= 0.3 ? 0 : zoom + 0.1)} style={[st.tag, { flexShrink: 0 }]}><T size={14}>{zoom ? `Zoom ${Math.round(zoom * 10)}` : 'Zoom off'}</T></Pressable>
           </View>
+          {panel && <InfoPanel maxHeight={wide ? H - 16 : H * 0.62} onClose={() => setPanel(false)} />}
           {!!busy && <View style={st.busy}><T bold>{busy}</T></View>}
         </View>
       </View>
