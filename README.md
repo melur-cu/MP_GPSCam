@@ -33,7 +33,7 @@ npx expo run:ios       # needs a Mac with Xcode
 
 ## Build the Android app
 
-On GitHub: Actions → Build APK → Run workflow. The finished `MP_GPSCam.apk` is placed on the repository's Releases page. It is signed with a public test key, so it is for testing, not for Google Play.
+Raise `version` in `app.json` and update `docs/release-notes.md`. Then, on GitHub: Actions → Build APK → Run workflow. Each version gets its own page under Releases, with its APK. It is signed with a public test key, so it is for testing, not for Google Play.
 
 For an iPhone, open the project on a Mac and run `npx expo run:ios --device`. For TestFlight or the App Store, join the Apple Developer Program and run `npx eas-cli build --platform ios`.
 
