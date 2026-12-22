@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>MP_GPSCam prototype</title>
+<meta name="claude:search" content="A working prototype of MP_GPSCam, a GPS camera app with its workflow. Take a photo or upload one or more, set the location, pick a stamp, and save a picture with coordinates, time and a note printed on it. Projects, PDF reports, a company logo and sharing can each be switched on or off. A phone on yellow with six workflow steps, viewable vertically or horizontally. Also called a geotag camera, timestamp camera or GPS map camera.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#16150f);--ink:light-dark(#15140f,#f6f3e4);--hi:light-dark(#ffd400,#3a3200);--soft:light-dark(#54513f,#c4bfa5);--line:light-dark(#15140f,#6d6640);--blue:light-dark(#0b45d9,#8fb0ff)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Overpass,"Trebuchet MS",sans-serif;overflow-x:clip}
+h1,h2,h3,p{margin:0}h1{font-size:clamp(34px,5vw,52px);line-height:1.05;font-weight:800;letter-spacing:-.02em}
+h2{font-size:clamp(27px,3.4vw,38px);line-height:1.1;font-weight:800;letter-spacing:-.015em}h3{font-size:19px;line-height:1.25}
+.band{padding:clamp(28px,4vw,60px) max(5vw,16px)}.in{max-width:1120px;margin:auto}
+button,input{font:inherit;color:inherit}button{cursor:pointer}
+:focus-visible{outline:3px solid var(--blue);outline-offset:2px}[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+<style>
+.top{background:var(--hi)}
+.top .in{display:grid;grid-template-columns:minmax(0,1fr) 366px;grid-template-areas:"t p" "s p";grid-template-rows:auto 1fr;gap:22px clamp(24px,6vw,90px)}
+.tt{grid-area:t}.nm{display:flex;align-items:center;gap:16px;flex-wrap:wrap}.lg{width:76px;height:76px;border-radius:18px;flex:none;box-shadow:0 0 0 3px light-dark(#15140f,#ffd400)}.tt p{margin-top:12px;max-width:46ch;font-size:17px}
+#steps{grid-area:s;list-style:none;margin:0;padding:0;align-self:start}
+#steps button{display:grid;grid-template-columns:34px minmax(0,1fr);gap:0 14px;width:100%;text-align:left;background:none;border:0;border-radius:12px;padding:11px 12px 13px;position:relative}
+#steps button:hover{background:light-dark(#ffe45c,#4b4100)}
+#steps button[aria-current=step]{background:light-dark(#15140f,#ffd400);color:light-dark(#fff,#15140f)}
+#steps svg{width:28px;height:28px;margin-top:2px;grid-row:span 2}
+#steps b{font-size:18px;line-height:1.3}#steps span{font-size:15px;line-height:1.4}
+.phone{grid-area:p;justify-self:center;width:100%;max-width:366px;height:750px;background:#0d0d0b;border-radius:46px;padding:10px;box-shadow:inset 0 0 0 2px #4b4a42,0 0 0 1px #000,14px 18px 0 light-dark(#d9b300,#1f1b00)}
+.sc{position:relative;height:100%;border-radius:37px;overflow:hidden;background:#141411;color:#f7f6ef;font-size:15px;color-scheme:dark}
+.scr{position:absolute;inset:0;display:flex;flex-direction:column}
+.pad{flex:1;overflow:auto;padding:4px 16px 22px}
+.bar{display:flex;align-items:center;gap:8px;padding:14px 12px 8px;min-height:66px}.bar h3{flex:1}
+.ib{width:44px;height:44px;border-radius:50%;border:0;background:#2c2b25;display:grid;place-items:center;flex:none}
+.ib svg,.chip svg{width:22px;height:22px}.ib[aria-pressed=true]{background:#ffd400;color:#15140f}
+.sc svg,#steps svg{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.chip{flex:1;display:flex;align-items:center;gap:8px;min-height:44px;border:0;border-radius:22px;background:#2c2b25;padding:4px 14px;text-align:left;font-size:14px;line-height:1.2}
+.chip span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.chip i{width:11px;height:11px;border-radius:50%;flex:none;background:#53d06b}.chip.weak i{background:#ff9d2e}.chip.none i{background:#ff5a4a}
+#view{position:relative;width:100%;aspect-ratio:3/4;background:#000}#view canvas,.shot{display:block;width:100%;height:100%;object-fit:contain}
+#grid{position:absolute;inset:0;pointer-events:none;background:linear-gradient(90deg,transparent 33.2%,#fff9 33.2% 33.5%,transparent 33.5% 66.5%,#fff9 66.5% 66.8%,transparent 66.8%),linear-gradient(transparent 33.2%,#fff9 33.2% 33.45%,transparent 33.45% 66.5%,#fff9 66.5% 66.75%,transparent 66.75%)}
+#flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none;transition:opacity .25s}
+.src{display:flex;gap:6px;justify-content:center;padding:10px 8px 0}.src button,.src label{min-height:44px;border:0;border-radius:22px;background:none;padding:0 clamp(8px,2.6vw,13px);white-space:nowrap;font-size:14px;display:grid;place-items:center;cursor:pointer}.src .on{background:#2c2b25;color:#ffd400;font-weight:600}
+.src label:focus-within{outline:3px solid #8fb0ff}.vh{position:absolute;width:1px;height:1px;opacity:0}
+.shut{flex:1;display:flex;align-items:center;justify-content:space-around;padding:0 14px 6px}
+#shoot{width:76px;height:76px;border-radius:50%;border:5px solid #141411;background:#ffd400;box-shadow:0 0 0 4px #fff}#shoot:active{transform:scale(.94)}
+.sq{width:58px;height:58px;border-radius:14px;border:0;background:#2c2b25;padding:0;overflow:hidden;display:grid;place-items:center;font-size:13px}.sq img{width:58px;height:58px;object-fit:cover}
+.sc label.f{display:block;margin-top:14px;font-size:14px;color:#cfccbb}.sc input[type=text],.sc input[type=search]{width:100%;height:46px;margin-top:5px;border:1px solid #6b685a;border-radius:10px;background:#23221d;color:#fff;padding:0 12px;font-size:16px}
+.btn{min-height:46px;border-radius:12px;border:1px solid #6b685a;background:none;padding:0 14px;font-weight:600;font-size:15px;display:inline-grid;place-items:center;color:inherit;text-decoration:none}.btn.y{background:#ffd400;border-color:#ffd400;color:#15140f}
+.row{display:flex;gap:8px;margin-top:14px;flex-wrap:wrap}.row>*{flex:1 1 auto}
+.seg{display:flex;background:#2c2b25;border-radius:12px;padding:3px;margin-top:6px}.seg button{flex:1;min-height:44px;border:0;background:none;border-radius:9px;font-size:14px}.seg [aria-pressed=true]{background:#ffd400;color:#15140f;font-weight:600}
+.opt{display:flex;align-items:center;justify-content:space-between;min-height:46px;border-bottom:1px solid #35342c}.opt input{width:22px;height:22px;accent-color:#ffd400}
+.pl{display:grid;width:100%;text-align:left;border:0;border-bottom:1px solid #35342c;background:none;padding:11px 2px}.pl small,.dim{font-size:13.5px;color:#cfccbb}.pl[aria-pressed=true] b{color:#ffd400}
+#gal{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}#gal button{border:0;background:none;padding:0;text-align:left;font-size:13.5px;line-height:1.3}#gal img{width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:10px;display:block;margin-bottom:5px}#gal span{display:block;color:#cfccbb}
+dl{display:grid;grid-template-columns:86px minmax(0,1fr);gap:6px 10px;margin:14px 0 0;font-size:14.5px}dt{color:#cfccbb}dd{margin:0;overflow-wrap:anywhere}
+input.sw{appearance:none;width:52px!important;height:30px!important;border-radius:15px;background:#77746a;position:relative;flex:none;margin:0;cursor:pointer;transition:background .15s}input.sw::after{content:"";position:absolute;width:24px;height:24px;left:3px;top:3px;border-radius:50%;background:#fff;transition:left .15s}input.sw:checked{background:#1f9d4d}input.sw:checked::after{left:25px}
+.sc .set>label.f{display:block;min-height:0}.set{border-bottom:1px solid #35342c;padding:11px 0 13px}.set>label{display:flex;gap:14px;align-items:center;justify-content:space-between;min-height:44px;cursor:pointer}.set b,.set small{display:block}.set small{font-size:13.5px;line-height:1.35;color:#cfccbb}
+#tag{position:absolute;left:10px;top:10px;max-width:calc(100% - 20px);min-height:44px;border:0;border-radius:22px;background:#15140fd9;color:#fff;padding:0 15px;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fl{display:flex;gap:6px;overflow-x:auto;margin-top:10px}.fl button{flex:none;min-height:44px;border:0;border-radius:22px;background:#2c2b25;padding:0 15px;font-size:14px}.fl [aria-pressed=true]{background:#ffd400;color:#15140f;font-weight:600}
+.sc select{width:100%;height:46px;margin-top:5px;border:1px solid #6b685a;border-radius:10px;background:#23221d;color:#fff;padding:0 10px;font:inherit;font-size:16px}
+.pk{display:grid;grid-template-columns:44px minmax(0,1fr) 24px;gap:10px;align-items:center;padding:6px 0;border-bottom:1px solid #35342c;font-size:14.5px;line-height:1.3}.pk img{width:44px;height:52px;object-fit:cover;border-radius:6px}.pk input{width:22px;height:22px;accent-color:#ffd400}
+.cap{white-space:pre-wrap;overflow-wrap:anywhere;background:#23221d;border-radius:10px;padding:11px 13px;margin-top:12px;font-size:14.5px}
+#toast{position:absolute;left:14px;right:14px;bottom:18px;background:#fff;color:#15140f;border-radius:12px;padding:11px 14px;display:flex;gap:10px;align-items:center;font-size:14.5px;line-height:1.3;z-index:5}#toast span{flex:1}#toast button{border:0;background:none;font-weight:800;color:#0b45d9;min-height:36px}
+@media(min-width:901px){#steps button{padding-block:19px}#steps b{font-size:20px}#steps span{font-size:16px}}
+@media(max-width:900px){.top .in{grid-template-columns:minmax(0,1fr) 336px;gap:20px 26px}#steps button{padding-inline:8px}}
+@media(max-width:680px){.top .in{grid-template-columns:minmax(0,1fr);grid-template-areas:"t" "p" "s";grid-template-rows:auto}.phone{height:740px}}
+#ori{display:inline-flex;gap:4px;margin-top:18px;padding:4px;border-radius:26px;background:light-dark(#ffe777,#201c00)}#ori button{display:flex;align-items:center;gap:8px;min-height:44px;padding:0 18px 0 13px;border:0;border-radius:22px;background:none;font-weight:600}#ori svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2}#ori [aria-pressed=true]{background:light-dark(#15140f,#ffd400);color:light-dark(#fff,#15140f)}
+.top .in.land{grid-template-columns:minmax(0,1fr);grid-template-areas:"t" "p" "s";grid-template-rows:auto;gap:28px}
+.land .phone{width:770px;max-width:none;height:376px}
+.land #steps{width:100%;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr));gap:4px 14px}.land #steps button{padding-block:12px;height:100%;align-content:start}
+.land #s-cam:not([hidden]){display:grid;grid-template-columns:minmax(0,1fr) 474px 100px;grid-template-rows:auto 1fr;grid-template-areas:"b v u" "c v u"}
+.land #s-cam .bar{grid-area:b;flex-wrap:wrap;padding:16px 12px 0}.land .chip{flex:1 0 100%}.land .chip span{white-space:normal}.land #view{grid-area:v;width:474px;height:356px}.land .src{grid-area:c;flex-direction:column;justify-content:flex-end;padding:0 12px 16px}.land .shut{grid-area:u;flex-direction:column;padding:12px 0}
+.land #s-review .pad,.land #s-one .pad,.land #s-share .pad,.land #s-stamp .pad{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:repeat(13,auto) 1fr;column-gap:20px;align-items:start}
+.land .scr .pad>*{grid-column:2}.land .pad>.shot,.land .pad>#pv{grid-column:1!important;grid-row:1/span 14;width:100%!important;max-height:264px;object-fit:contain;margin:0!important;position:sticky;top:0}
+.land #gal{grid-template-columns:repeat(4,minmax(0,1fr))}.land #gal img{aspect-ratio:4/3}.land #toast{left:auto;width:340px}
+</style>
+<section class="band top"><div class="in">
+<div class="tt"><div class="nm"><svg class="lg" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024"><rect width="1024" height="1024" fill="#ffd400"/><g transform="translate(512 512) scale(0.88) translate(-512 -484)"><path d="M112 300 L236 236 L236 760 L112 824Z" fill="#15140f"/><path d="M236 236 L512 560 L512 812 L236 512Z" fill="#3b392e"/><path d="M788 236 L512 560 L512 812 L788 512Z" fill="#15140f"/><path d="M788 236 L912 300 L912 824 L788 760Z" fill="#3b392e"/><path d="M512 548C470 486 366 392 366 290a146 146 0 0 1 292 0C658 392 554 486 512 548Z" fill="#e23b24"/><path d="M512 548C554 486 658 392 658 290a146 146 0 0 0-146-146Z" fill="#b92b17"/><circle cx="512" cy="290" r="94" fill="#ffffff"/><circle cx="512" cy="290" r="66" fill="#0b45d9"/><path d="M466 290a46 46 0 0 1 46-46" fill="none" stroke="#ffffff" stroke-width="17" stroke-linecap="round"/></g></svg><h1>MP_GPSCam</h1></div><p>Every photo carries where and when it was taken. Use the phone, or tap a step to jump to its screen.</p><div id="ori" role="group" aria-label="Phone orientation"><button data-l="0"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="3" width="10" height="18" rx="2"/></svg>Vertical</button><button data-l="1"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="7" width="18" height="10" rx="2"/></svg>Horizontal</button></div><p id="tip" hidden>Turn your own phone sideways to see this larger.</p></div>
+<div class="phone"><div class="sc">
+ <div class="scr" id="s-cam"><div class="bar"><button class="chip" id="chip"><i></i><span></span></button>
+  <button class="ib" id="gear" aria-label="Settings"><svg viewBox="0 0 24 24"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="3"/><circle cx="8" cy="17" r="3"/></svg></button>
+  <button class="ib" id="flip" aria-label="Switch front and back camera" hidden><svg viewBox="0 0 24 24"><path d="M4 10a8 8 0 0 1 14-3l2 2M20 4v5h-5M20 14a8 8 0 0 1-14 3l-2-2M4 20v-5h5"/></svg></button></div>
+  <div id="view"><canvas id="live" width="720" height="960" role="img" aria-label="Viewfinder with location stamp"></canvas><div id="grid" hidden></div><button id="tag"></button><div id="flash"></div></div>
+  <div class="src"><button id="src-scene">Sample</button><button id="src-video">My camera</button><label id="src-photo">Upload photo<input class="vh" id="file" type="file" accept="image/*" multiple aria-label="Upload photos"></label></div>
+  <div class="shut"><button class="sq" id="togal" aria-label="Open gallery"></button><button id="shoot" aria-label="Take photo"></button><button class="sq" id="tostamp">Stamp</button></div></div>
+ <div class="scr" id="s-loc" hidden></div><div class="scr" id="s-stamp" hidden></div><div class="scr" id="s-review" hidden></div><div class="scr" id="s-gal" hidden></div><div class="scr" id="s-one" hidden></div><div class="scr" id="s-set" hidden></div><div class="scr" id="s-proj" hidden></div><div class="scr" id="s-share" hidden></div><div class="scr" id="s-report" hidden></div><input id="lgf" type="file" accept="image/*" hidden aria-label="Company logo">
+ <div id="toast" role="status" hidden></div>
+</div></div>
+<ol id="steps"></ol>
+</div></section>
+<style>
+#styles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(12px,2.4vw,28px);margin-top:26px}
+#styles button,#sig button{border:0;background:none;padding:0;text-align:left;display:block;width:100%}
+#styles canvas{width:100%;height:auto;display:block;border-radius:10px;margin-bottom:12px}#styles [aria-pressed=true] canvas{outline:5px solid var(--blue);outline-offset:3px}
+#styles,#gal{align-items:start}#sig button{display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-start}#styles b,#sig b{font-size:19px;display:block}.sub{color:var(--soft);margin-top:10px;max-width:62ch}
+@media(max-width:560px){#styles{grid-template-columns:none}#styles button{display:grid;grid-template-columns:46% 1fr;gap:16px;align-items:center}#styles canvas{margin:0}}
+</style>
+<section class="band"><div class="in"><h2>Three stamps, printed into the picture</h2><p class="sub">Pick one and the phone uses it. Coordinates also go inside the saved file for mapping software, unless you switch that off.</p><div id="styles"></div></div></section>
+<style>
+.sg{background:light-dark(#15140f,#ffd400);color:light-dark(#fff,#15140f)}
+#sig{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0;margin-top:26px;border-top:2px solid}
+#sig button{padding:18px 20px 18px 0}#sig button+button{border-left:1px solid;padding-left:20px}
+#sig strong{display:block;font-size:clamp(34px,5vw,54px);line-height:1.1;font-weight:800}#sig [aria-pressed=true] strong{color:light-dark(#ffd400,#0b45d9)}#sig u{display:inline-block;margin-top:12px;min-height:28px}
+@media(max-width:620px){#sig{grid-template-columns:none}#sig button+button{border-left:0;border-top:1px solid;padding-left:0}}
+</style>
+<style>#ext{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:22px clamp(16px,3vw,36px);margin-top:26px}#ext label{display:block;cursor:pointer}#ext b{display:block;font-size:19px;margin:12px 0 3px}.ex{background:var(--hi)}.ex input.sw{background:light-dark(#8a7400,#77746a)}.ex input.sw:checked{background:light-dark(#15140f,#1f9d4d)}
+@media(max-width:860px){#ext{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:460px){#ext{grid-template-columns:none}#ext label{display:grid;grid-template-columns:52px 1fr;gap:0 16px}#ext b{margin:2px 0}#ext span{grid-column:2}}</style>
+<section class="band ex"><div class="in"><h2>Switch on only what you need</h2><div id="ext"></div></div></section>
+<section class="band sg"><div class="in"><h2>A weak signal never blocks the shot</h2><div id="sig"></div></div></section>
+<style>.bd{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px clamp(24px,5vw,70px);margin-top:24px}.bd p{color:var(--soft);margin-top:5px}@media(max-width:560px){.bd{grid-template-columns:none}}</style>
+<section class="band"><div class="in"><h2>What the finished phone app adds</h2><div class="bd">
+<div><h3>Live satellite location</h3><p>This web prototype cannot read your phone’s GPS, so you enter coordinates or upload a photo that already contains them. An installed app reads them continuously.</p></div>
+<div><h3>Street address and map tile</h3><p>A map service turns coordinates into an address. Offline, the app stamps coordinates first and fills in the address later. Here the tile is a plain coordinate grid.</p></div>
+<div><h3>Two permissions, asked in context</h3><p>Camera when the app opens, location when the app first needs a position. Refusing location still leaves a working camera.</p></div>
+<div><h3>Private by default</h3><p>Photos stay on the device until shared. The share screen can remove the location first, because a stamp can reveal a home address.</p></div>
+</div></div></section>
+<script>
+{
+const $=q=>document.querySelector(q),esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';'),Y='#ffd400',K='#15140f';
+const PL=[{place:'Battery Spencer, Sausalito, USA',lat:37.8276,lon:-122.4817,alt:140},{place:'Kinderdijk, Netherlands',lat:51.8838,lon:4.64,alt:0},{place:'Nandi Hills, Karnataka, India',lat:13.3702,lon:77.6835,alt:1478}];
+const FN={place:'Place name',coords:'Coordinates',alt:'Altitude and accuracy',time:'Date and time',note:'Note',tile:'Location tile'};
+const ST={card:['Card','Everything, with a location tile. For site reports.'],strip:['Strip','Solid band that stays readable on any photo.'],plain:['Plain','Text only, for travel pictures.']};
+const SG={good:['±4 m','Good signal','Shoot straight away. Accuracy is printed on the stamp.'],weak:['±38 m','Weak signal','The dot turns orange and the app suggests waiting. You can still shoot.'],none:['No fix','No signal','The photo is saved and marked “Location not recorded”. No old position is reused.']};
+const SN='North approach, inspection 3',EX={proj:['Projects','Group photos by site or client and print the project name.'],report:['PDF report','Turn chosen photos into a document with places, times and notes.'],logo:['Logo and company','Print your logo and company name on every new stamp.'],share:['Share screen','Send a copy with or without its location, plus a caption.']},MX={gps:['Location inside the file','Lets mapping software read the photo.'],grid:['Grid lines','Help you keep the horizon level.']};
+let logoImg=null;
+let S={land:1,on:{proj:1,report:1,logo:1,share:1,gps:1},proj:'',projs:[],co:'',logo:'',gp:'*',r:{title:null,off:{},loc:1},sl:1,scr:'cam',style:'card',f:{place:1,coords:1,alt:1,time:1,note:1,tile:1},fmt:'dec',unit:'m',grid:0,sig:'good',pi:0,loc:null,note:SN,q:'',one:null,d:{}};
+let src='scene',video=null,stream=null,facing='environment',img=null,imgTime=null,photos=[],pend=null,tt,dls=null,db=null;
+try{const o=JSON.parse(localStorage.gpscam||'{}');for(const k of['style','f','fmt','unit','grid','note','proj','projs','co','logo','land'])if(k in o)S[k]=o[k];Object.assign(S.on,o.on)}catch{}
+const keep=()=>{try{localStorage.gpscam=JSON.stringify({land:S.land,style:S.style,f:S.f,fmt:S.fmt,unit:S.unit,grid:S.grid,note:S.note,on:S.on,proj:S.proj,projs:S.projs,co:S.co,logo:S.logo})}catch{}};
+
+/* ---------- data on the stamp ---------- */
+const z=n=>String(n).padStart(2,'0'),MO='Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ');
+const when=t=>{const d=new Date(t),o=-d.getTimezoneOffset(),a=Math.abs(o);return `${d.getDate()} ${MO[d.getMonth()]} ${d.getFullYear()}, ${z(d.getHours())}:${z(d.getMinutes())}:${z(d.getSeconds())} GMT${o<0?'−':'+'}${a/60|0}${a%60?':'+z(a%60):''}`};
+const dms=(v,p,n)=>{let s=Math.round(Math.abs(v)*36000)/10;const d=Math.floor(s/3600);s-=d*3600;const m=Math.floor(s/60+1e-9);return `${d}°${z(m)}′${Math.abs(s-m*60).toFixed(1).padStart(4,'0')}″ ${v<0?n:p}`};
+const co=m=>m.lat==null?'Location not recorded':S.fmt=='dms'?dms(m.lat,'N','S')+'  '+dms(m.lon,'E','W'):`${Math.abs(m.lat).toFixed(5)}° ${m.lat<0?'S':'N'}, ${Math.abs(m.lon).toFixed(5)}° ${m.lon<0?'W':'E'}`;
+const len=v=>S.unit=='m'?Math.round(v)+' m':Math.round(v*3.28084)+' ft';
+const altx=m=>m.lat==null?'':[m.alt!=null?'Altitude '+len(m.alt):'',m.acc?'Accuracy ±'+len(m.acc):m.how].filter(Boolean).join(', ');
+const loc=()=>S.loc||(src!='scene'||S.sig=='none'?{lat:null,lon:null}:{...PL[S.pi],acc:S.sig=='good'?4:38});
+const nt=()=>src!='scene'&&S.note==SN?'':S.note,extra=()=>({project:S.on.proj?S.proj:'',brand:S.on.logo?1:0,co:S.on.logo?S.co:''});
+const meta=()=>({...loc(),...extra(),note:nt(),time:src=='photo'&&imgTime?imgTime:Date.now(),late:src=='photo'&&!imgTime});
+const tm=m=>(m.late?'Stamped ':'')+when(m.time);
+
+/* ---------- drawing ---------- */
+function scene(c,W,H,i){c.save();if(W>H){c.scale(W/900,W/900);c.translate(0,-[110,110,330][i])}else c.scale(W/900,H/1200);
+ const P=(f,...a)=>{c.fillStyle=f;c.beginPath();a.forEach((p,k)=>p.length==4?c.quadraticCurveTo(...p):k?c.lineTo(...p):c.moveTo(...p));c.fill()},
+ G=(a,b,y0,y1)=>{const g=c.createLinearGradient(0,y0,0,y1);g.addColorStop(0,a);g.addColorStop(1,b);return g},R=(f,x,y,w,h)=>{c.fillStyle=f;c.fillRect(x,y,w,h)},
+ O=(f,x,y,r)=>{c.fillStyle=f;c.beginPath();c.arc(x,y,r,0,7);c.fill()};
+ if(i==0){R(G('#5fb0de','#fbe6c8',0,560),0,0,900,1200);O('#fff6dc',690,190,54);
+  P('#a9bfd0',[0,520],[160,420,330,500],[560,400,900,510],[900,600],[0,600]);P('#7f9eae',[380,570],[640,460,900,545],[900,620],[380,620]);
+  R(G('#5b9fb8','#1d5d78',560,1000),0,570,900,640);c.strokeStyle='#cfe8ee66';c.lineWidth=3;for(let k=0;k<26;k++){const y=590+k*17,x=(k*263)%820;c.beginPath();c.moveTo(x,y);c.lineTo(x+50+k*3,y);c.stroke()}
+  const C='#c8432b',D='#8f2a1b';c.strokeStyle=C;c.lineWidth=7;c.beginPath();c.moveTo(-60,560);c.quadraticCurveTo(110,420,235,170);c.quadraticCurveTo(450,760,655,300);c.quadraticCurveTo(740,470,930,540);c.stroke();
+  c.lineWidth=2.5;for(let x=262;x<650;x+=24){const t=(x-235)/420,y=(1-t)**2*170+2*t*(1-t)*760+t*t*300;c.beginPath();c.moveTo(x,y);c.lineTo(x,592);c.stroke()}
+  for(const[x,y,w,b]of[[210,150,50,770],[638,285,34,660]]){for(const o of[0,w*1.1]){R(C,x+o-w*.3,y,w*.42,b-y);R(D,x+o-w*.3+w*.28,y,w*.14,b-y)}for(let k=0;k<4;k++)R(C,x-w*.3,y+20+k*(b-y)*.17,w*1.5,w*.4)}
+  P(C,[-10,620],[910,560],[910,574],[-10,648]);P(D,[-10,648],[910,574],[910,582],[-10,664]);
+  P('#6f7b3f',[0,760],[130,740,260,860],[430,960,560,1200],[0,1200]);P('#4d5a2e',[0,860],[160,880,330,1200],[0,1200]);P('#a79a55',[0,760],[130,740,260,860],[120,790,0,800])}
+ else if(i==1){R(G('#79bfe6','#f5efd9',0,640),0,0,900,1200);for(const[x,y]of[[180,170],[620,110],[720,270]]){O('#ffffffd0',x,y,42);O('#ffffffd0',x+55,y+8,54);O('#ffffffd0',x+115,y+16,36)}
+  R('#8fae6a',0,610,900,60);R('#6d9a45',0,650,900,560);P(G('#a9d3e2','#3d7f9c',650,1200),[420,655],[500,655],[840,1200],[60,1200]);P('#517a32',[60,1200],[420,655],[405,655],[0,1100],[0,1200]);
+  const mill=(x,y,s,a)=>{c.save();c.translate(x,y);c.scale(s,s);P('#5a4432',[-62,0],[-34,-230],[34,-230],[62,0]);P('#3d2d21',[20,0],[12,-230],[34,-230],[62,0]);R('#efe9da',-74,-62,148,12);P('#2d2620',[-42,-228],[-20,-275],[24,-275],[44,-228]);R('#efe9da',-14,-40,28,40);c.translate(0,-245);c.rotate(a);for(let k=0;k<4;k++){c.rotate(Math.PI/2);R('#2d2620',-4,-210,8,210);R('#f3eddc',4,-205,34,160);c.strokeStyle='#2d2620';c.lineWidth=2;for(let q=0;q<7;q++){c.beginPath();c.moveTo(4,-205+q*26);c.lineTo(38,-205+q*26);c.stroke()}}c.restore()};
+  mill(700,655,.55,.5);mill(245,740,1.35,.35);c.strokeStyle='#7c8f3a';c.lineWidth=5;for(let k=0;k<30;k++){const x=k*13;c.beginPath();c.moveTo(x,1200);c.quadraticCurveTo(x+6,1000,x+(k%5)*7-10,880+(k*37)%90);c.stroke()}}
+ else{R(G('#f08b57','#ffe3a6',0,520),0,0,900,1200);O('#fff3cf',560,360,70);[['#e8b48b',430,60],['#c98d7b',520,80],['#99707a',610,70],['#635568',710,90],['#3a3a4c',830,60]].forEach(([f,y,a],k)=>{P(f,[0,y+a*.4],[120+k*30,y-a,300+k*20,y],[450,y+a*.6,600,y-a*.2],[760,y-a,900,y+a*.3],[900,1200],[0,1200]);R('#ffe9c422',0,y+60,900,26)});
+  P('#22222f',[0,1000],[300,900,900,1040],[900,1200],[0,1200]);P('#1b1b26',[128,960],[150,700,120,560],[142,560],[170,720,172,960]);for(const[x,y,r]of[[130,520,92],[220,570,66],[50,580,66],[140,450,64]])O('#22222f',x,y,r)}
+ c.restore()}
+function base(c,W,H){const s=src=='video'?video:src=='photo'?img:null;if(!s){scene(c,W,H,S.pi);return}
+ const w=s.videoWidth||s.naturalWidth||s.width,h=s.videoHeight||s.naturalHeight||s.height;c.fillStyle='#000';c.fillRect(0,0,W,H);if(!w)return;const k=Math.max(W/w,H/h);c.drawImage(s,(W-w*k)/2,(H-h*k)/2,w*k,h*k)}
+function tile(c,x,y,s,m){c.save();c.beginPath();c.rect(x,y,s,s);c.clip();c.fillStyle='#f4f1e2';c.fillRect(x,y,s,s);
+ if(m.lat!=null){c.strokeStyle='#0b45d9';const g=s/3.2,fr=v=>((v*100)%1+1)%1;for(let k=-3;k<4;k++){c.lineWidth=s*.008;const gx=x+s/2+(k-fr(m.lon))*g,gy=y+s/2+(k+fr(m.lat))*g;c.beginPath();c.moveTo(gx,y);c.lineTo(gx,y+s);c.moveTo(x,gy);c.lineTo(x+s,gy);c.stroke()}}
+ const X=x+s/2,Yy=y+s*.62;c.fillStyle=m.lat==null?'#8a8778':'#e23b24';c.beginPath();c.arc(X,Yy-s*.24,s*.135,Math.PI*.85,Math.PI*.15);c.lineTo(X,Yy);c.fill();c.fillStyle='#fff';c.beginPath();c.arc(X,Yy-s*.24,s*.05,0,7);c.fill();
+ c.fillStyle=K;c.font=`800 ${s*.12}px Overpass,sans-serif`;c.textAlign='center';c.fillText('N',x+s*.88,y+s*.2);c.restore()}
+function stamp(c,W,H,m,style=S.style){const u=Math.min(W,H*.9)/720,f=S.f,L=[];
+ if(f.place&&m.place)L.push([m.place,28,800]);if(m.project)L.push(['Project: '+m.project,21,600]);if(!m.hide&&(f.coords||m.lat==null))L.push([co(m),23,600]);if(f.alt&&altx(m))L.push([altx(m),21,400]);if(f.time)L.push([tm(m),21,400]);if(f.note&&m.note)L.push([m.note,21,600]);
+ const card=style=='card',t=card&&f.tile&&!m.hide,lg=m.brand?logoImg:null,bh0=m.brand&&(lg||m.co)?50*u:0,ts=168*u,p=22*u,mx=card?16*u:0,x=mx+p+(t?ts+20*u:0),two=style=='strip'&&W>H,XR=card&&W>H?mx+(W-2*mx)*.68:W-mx,mw=two?(W-3*p)/2:XR-x-p;c.textAlign='left';c.textBaseline='alphabetic';
+ const rows=[];for(const[s,z0,w]of L){let q=z0;c.font=`${w} ${q*u}px Overpass,sans-serif`;while(c.measureText(s).width>mw&&q>17)c.font=`${w} ${--q*u}px Overpass,sans-serif`;
+  let r='';for(const g of s.split(' ')){if(r&&c.measureText(r+' '+g).width>mw){rows.push([r,q,w]);r=g}else r=r?r+' '+g:g}rows.push([r,q,w])}
+ if(!rows.length&&!t&&!bh0)return;
+ const sum=a=>a.reduce((n,r)=>n+r[1]*1.36*u,0),e0=bh0?1.5:0,cut=two?Math.max(0,Math.min(rows.length,Math.ceil((rows.length+e0)/2-e0))):rows.length,h=Math.max(bh0+sum(rows.slice(0,cut)),sum(rows.slice(cut))),bh=Math.max(h,t?ts:0)+p*2,y0=H-bh-(card?mx:0);
+ if(card){c.fillStyle='#15140fd9';c.beginPath();c.roundRect(mx,y0,XR-mx,bh,14*u);c.fill()}else if(style=='strip'){c.fillStyle=Y;c.fillRect(0,y0,W,bh)}
+ if(t)tile(c,mx+p,y0+(bh-ts)/2,ts,m);
+ let y=y0+(bh-h)/2;const yt=y;c.fillStyle=style=='strip'?K:'#fff';if(style=='plain'){c.shadowColor='#000c';c.shadowBlur=10*u;c.shadowOffsetY=2*u}
+ if(bh0){let lx=x;if(lg){const lh=40*u,k=Math.min(lh/lg.height,mw*.45/lg.width),a=lg.width*k,b=lg.height*k;c.save();c.shadowColor='transparent';c.fillStyle='#fff';c.beginPath();c.roundRect(x,y,a+8*u,lh+4*u,4*u);c.fill();c.drawImage(lg,x+4*u,y+2*u+(lh-b)/2,a,b);c.restore();lx+=a+18*u}
+  if(m.co){let q=24;c.font=`800 ${q*u}px Overpass,sans-serif`;while(c.measureText(m.co).width>mw-(lx-x)&&q>12)c.font=`800 ${--q*u}px Overpass,sans-serif`;c.fillText(m.co,lx,y+30*u,mw-(lx-x))}y+=bh0}
+ for(const[i,[s,q,w]]of rows.entries()){if(two&&i==cut)y=yt;y+=q*1.36*u;c.font=`${w} ${q*u}px Overpass,sans-serif`;c.fillText(s,two&&i>=cut?x+mw+p:x,y-q*.34*u)}c.shadowColor='transparent';c.shadowBlur=c.shadowOffsetY=0}
+const cv=(w,h)=>Object.assign(document.createElement('canvas'),{width:w,height:h});
+const live=$('#live').getContext('2d');
+const sz=()=>S.land?[960,720]:[720,960],size=e=>{const[w,h]=sz();if(e.width!=w){e.width=w;e.height=h}return[w,h]};
+const draw=()=>{if(S.scr!='cam')return;const[w,h]=size(live.canvas);base(live,w,h);stamp(live,w,h,meta())};
+const styles=()=>document.querySelectorAll('#styles canvas').forEach(e=>{const c=e.getContext('2d'),[w,h]=size(e);scene(c,w,h,S.pi);stamp(c,w,h,{...PL[S.pi],...extra(),acc:4,note:S.note,time:Date.now()},e.dataset.s)});
+
+/* ---------- photo location data ---------- */
+function readExif(b){const v=new DataView(b);if(v.byteLength<4||v.getUint16(0)!=0xffd8)return{};let o=2;
+ while(o+4<v.byteLength){const k=v.getUint16(o),n=v.getUint16(o+2);if(k==0xffe1&&v.getUint32(o+4)==0x45786966){const t=o+10,le=v.getUint16(t)==0x4949,u2=p=>v.getUint16(t+p,le),u4=p=>v.getUint32(t+p,le),
+   ifd=p=>{const r={};for(let i=0,c=u2(p);i<c;i++){const e=p+2+i*12;r[u2(e)]=e}return r},ra=p=>u4(p)/(u4(p+4)||1),ch=p=>String.fromCharCode(v.getUint8(t+p)),out={},a=ifd(u4(4));
+   if(a[0x8825]){const g=ifd(u4(a[0x8825]+8)),an=e=>{const p=u4(e+8);return ra(p)+ra(p+8)/60+ra(p+16)/3600};if(g[2]&&g[4]){out.lat=an(g[2])*(g[1]&&ch(g[1]+8)=='S'?-1:1);out.lon=an(g[4])*(g[3]&&ch(g[3]+8)=='W'?-1:1);if(g[6])out.alt=ra(u4(g[6]+8))*(g[5]&&v.getUint8(t+g[5]+8)==1?-1:1);if(g[31])out.acc=ra(u4(g[31]+8))}}
+   if(a[0x8769]){const x=ifd(u4(a[0x8769]+8));if(x[0x9003]){let s='',p=u4(x[0x9003]+8);for(let i=0;i<19;i++)s+=ch(p+i);const q=s.match(/\d+/g);if(q?.length==6)out.time=new Date(q[0],q[1]-1,q[2],q[3],q[4],q[5]).getTime()}}
+   return out}if(k==0xffda||(k>>8)!=0xff)break;o+=2+n}return{}}
+function writeExif(j,m){const A=s=>[...s].map(c=>c.charCodeAt(0)&127).concat(0),N=(v,n)=>Array.from({length:n},(_,i)=>Math.floor(v/2**(8*(n-1-i)))&255),R=a=>a.flatMap(x=>[...N(Math.round(x*1e4),4),...N(1e4,4)]),
+ D=v=>{v=Math.abs(v);const d=Math.floor(v),q=(v-d)*60,mi=Math.floor(q);return R([d,mi,(q-mi)*60])},t=new Date(m.time),ds=A(`${t.getFullYear()}:${z(t.getMonth()+1)}:${z(t.getDate())} ${z(t.getHours())}:${z(t.getMinutes())}:${z(t.getSeconds())}`);
+ const ifd=(at,E)=>{let x=at+2+E.length*12+4,h=N(E.length,2),d=[];for(const[tag,ty,n,b]of E){h.push(...N(tag,2),...N(ty,2),...N(n,4));if(b.length>4){h.push(...N(x,4));const e=b.length%2?[...b,0]:b;d.push(...e);x+=e.length}else h.push(...b,...Array(4-b.length).fill(0))}return[...h,0,0,0,0,...d]};
+ const ex=m.late?[]:[[0x9003,2,20,ds]],gp=m.lat==null?null:[[0,1,4,[2,3,0,0]],[1,2,2,A(m.lat<0?'S':'N')],[2,5,3,D(m.lat)],[3,2,2,A(m.lon<0?'W':'E')],[4,5,3,D(m.lon)],...(m.alt!=null?[[5,1,1,[m.alt<0?1:0]],[6,5,1,R([Math.abs(m.alt)])]]:[]),...(m.acc?[[31,5,1,R([m.acc])]]:[])];
+ const mk=(a,b)=>ifd(8,[[0x0131,2,10,A('MP_GPSCam')],[0x8769,4,1,N(a,4)],...(gp?[[0x8825,4,1,N(b,4)]]:[])]),l0=mk(0,0).length,e=ifd(8+l0,ex),b=8+l0+e.length,T=[0x4d,0x4d,0,42,0,0,0,8,...mk(8+l0,b),...e,...(gp?ifd(b,gp):[])];
+ return new Blob([j.slice(0,2),new Uint8Array([0xff,0xe1,...N(T.length+8,2),0x45,0x78,0x69,0x66,0,0,...T]),j.slice(2)],{type:'image/jpeg'})}
+
+/* ---------- storage ---------- */
+const store=(mode,fn)=>new Promise(r=>{if(!db)return r(null);try{const q=fn(db.transaction('p',mode).objectStore('p'));q.onsuccess=()=>r(q.result);q.onerror=()=>r(null)}catch{r(null)}});
+const openDb=()=>new Promise(r=>{try{const q=indexedDB.open('gpscam',1);q.onupgradeneeded=()=>q.result.createObjectStore('p',{keyPath:'id'});q.onsuccess=()=>{db=q.result;r()};q.onerror=()=>r()}catch{r()}});
+const jpg=c=>new Promise(r=>c.toBlob(r,'image/jpeg',.92));
+async function finish(b,m){const c=cv(b.width,b.height),x=c.getContext('2d');x.drawImage(b,0,0);stamp(x,c.width,c.height,m);return writeExif(await jpg(c),S.on.gps?m:{...m,lat:null})}
+async function add(b,m){const q={id:Date.now()+'-'+(Math.random()*1e6|0),blob:await finish(b,m),raw:await jpg(b),m},k=await store('readwrite',s=>s.put(q));photos.unshift({...q,url:URL.createObjectURL(q.blob)});return[q.id,k]}
+function say(t,act,fn){const e=$('#toast');clearTimeout(tt);e.innerHTML=`<span></span>${act?`<button>${act}</button>`:''}`;e.firstChild.textContent=t;if(act)e.lastChild.onclick=()=>{e.hidden=true;fn()};e.hidden=false;tt=setTimeout(()=>e.hidden=true,act?7000:3800)}
+async function save(name,data){try{await dls.save({filename:name,data});say('Saved '+name)}catch(e){say('Download was not completed.')}}
+
+/* ---------- screens ---------- */
+const back='<button class="ib" data-go="cam" aria-label="Back to camera"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>',hd=(t,x='')=>`<div class="bar">${back}<h3>${t}</h3>${x}</div>`;
+const seg=(id,o,v)=>`<div class="seg" id="${id}">${Object.entries(o).map(([k,t])=>`<button data-v="${k}" aria-pressed="${k==v}">${t}</button>`).join('')}</div>`;
+const onseg=(id,fn)=>$(id).onclick=e=>{const v=e.target.closest('[data-v]')?.dataset.v;if(v){fn(v);keep();all()}};
+const V={
+ cam(){const m=loc(),c=$('#chip'),k=m.lat==null?'none':m.acc>20?'weak':'good';c.className='chip '+k;c.lastChild.textContent=m.lat==null?'No location. Tap to set':m.acc?`±${len(m.acc)}  ${m.place||'Location found'}`:m.place||co(m);
+  $('#grid').hidden=!S.grid;$('#tag').hidden=!S.on.proj;$('#tag').textContent=S.proj?'Project: '+S.proj:'Add to a project';$('#flip').hidden=src!='video';for(const s of['scene','video','photo'])$('#src-'+s).className=s==src?'on':'';
+  $('#togal').innerHTML=photos[0]?`<img src="${photos[0].url}" alt="">`:'Gallery';draw()},
+ loc(){const d=S.d;$('#s-loc').innerHTML=hd('Location')+`<div class="pad"><p class="dim" style="font-size:15px">${esc(co(loc()))}<br>${esc(altx(loc()))}</p>
+  <label class="f" for="ll">Coordinates</label><input type="text" id="ll" inputmode="text" placeholder="12.97160, 77.59460" value="${esc(d.ll)}"><label class="f" for="pn">Place name (optional)</label><input type="text" id="pn" value="${esc(d.pn)}"><label class="f" for="al">Altitude in metres (optional)</label><input type="text" id="al" inputmode="decimal" value="${esc(d.al)}">
+  <div class="row"><button class="btn y" id="setl">Use this location</button></div>${src!='scene'?'':'<h3 style="margin-top:22px">Sample places</h3>'+PL.map((p,i)=>`<button class="pl" data-i="${i}" aria-pressed="${!S.loc&&src=='scene'&&i==S.pi}"><b>${p.place}</b><small>${co(p)}</small></button>`).join('')}</div>`;
+  for(const k of['ll','pn','al'])$('#'+k).oninput=e=>S.d[k]=e.target.value;
+  $('#setl').onclick=()=>{const q=(S.d.ll||'').match(/^\s*(-?\d+(?:\.\d+)?)\s*[,\s]\s*(-?\d+(?:\.\d+)?)\s*$/),a=(S.d.al||'').trim();if(!q||Math.abs(q[1])>90||Math.abs(q[2])>180)return say('Type latitude, then longitude, such as 12.97160, 77.59460');if(a&&!isFinite(a))return say('Altitude must be a number.');
+   S.loc={lat:+q[1],lon:+q[2],alt:a?+a:null,place:(S.d.pn||'').trim(),how:'Location entered by hand'};if(src=='photo')shoot();else{go('cam');say('Location set')}};
+  $('#s-loc').querySelectorAll('.pl').forEach(b=>b.onclick=()=>{S.pi=+b.dataset.i;S.loc=null;if(S.sig=='none')S.sig='good';stop();src='scene';go('cam');styles()})},
+ stamp(){$('#s-stamp').innerHTML=hd('Stamp')+`<div class="pad"><canvas id="pv" width="720" height="960" style="width:190px;display:block;margin:0 auto 12px;border-radius:8px"></canvas>${seg('sty',{card:'Card',strip:'Strip',plain:'Plain'},S.style)}
+  <div style="margin-top:10px">${Object.entries(FN).map(([k,t])=>`<label class="opt" for="f-${k}">${t}<input type="checkbox" id="f-${k}" ${S.f[k]?'checked':''} ${k=='tile'&&S.style!='card'?'disabled':''}></label>`).join('')}</div>
+  <label class="f" for="nt">Note on every new photo</label><input type="text" id="nt" maxlength="90" value="${esc(S.note)}"><p class="f dim" style="margin-top:14px">Coordinates</p>${seg('fmt',{dec:'Decimal',dms:'Deg, min, sec'},S.fmt)}<p class="dim" style="margin-top:14px">Distances</p>${seg('unt',{m:'Metres',ft:'Feet'},S.unit)}</div>`;
+  const pv=()=>{const c=$('#pv').getContext('2d'),[w,h]=size($('#pv'));base(c,w,h);stamp(c,w,h,meta())};pv();onseg('#sty',v=>S.style=v);onseg('#fmt',v=>S.fmt=v);onseg('#unt',v=>S.unit=v);
+  for(const k in FN)$('#f-'+k).onchange=e=>{S.f[k]=e.target.checked?1:0;keep();pv();styles()};$('#nt').oninput=e=>{S.note=e.target.value;keep();pv();styles()}},
+ review(){if(!pend)return go('cam');$('#s-review').innerHTML=hd('Check photo')+`<div class="pad"><canvas class="shot" id="rv" width="${pend.b.width}" height="${pend.b.height}" style="height:auto;border-radius:10px"></canvas><label class="f" for="rn">Note</label><input type="text" id="rn" maxlength="90" value="${esc(pend.m.note)}">${S.on.proj?`<label class="f" for="rp">Project</label><select id="rp"><option value="">No project</option>${names().map(n=>`<option ${n==pend.m.project?'selected':''}>${esc(n)}</option>`).join('')}</select>`:''}<div class="row"><button class="btn" id="re">${src=='photo'?'Change location':'Retake'}</button><button class="btn y" id="ok">Save photo</button></div></div>`;
+  const p=()=>{const c=$('#rv').getContext('2d');c.drawImage(pend.b,0,0);stamp(c,pend.b.width,pend.b.height,pend.m)};p();if($('#rp'))$('#rp').onchange=e=>{pend.m.project=e.target.value;p()};$('#rn').oninput=e=>{pend.m.note=e.target.value;p()};$('#re').onclick=()=>{if(src=='photo')return go('loc');pend=null;go('cam')};
+  $('#ok').onclick=async()=>{const q=pend;if(!q)return;pend=null;$('#ok').disabled=true;const[id,k]=await add(q.b,q.m);S.one=id;go('one');say(k?'Saved to the gallery in this browser':'Kept until you close this page. Download it to keep it.')}},
+ gal(){const gs=S.on.proj?[...new Set([...S.projs,...photos.map(p=>p.m.project).filter(Boolean)])]:[];if(!gs.includes(S.gp))S.gp='*';
+  $('#s-gal').innerHTML=hd('Gallery','<button class="btn y" id="up">Upload</button>')+`<div class="pad"><input type="search" id="q" aria-label="Search photos" placeholder="Search place, note or date" value="${esc(S.q)}">${gs.length?`<div class="fl" id="fl"><button data-n="-1" aria-pressed="${S.gp=='*'}">All</button>${gs.map((g,i)=>`<button data-n="${i}" aria-pressed="${g==S.gp}">${esc(g)}</button>`).join('')}</div>`:''}<div class="row">${S.on.report?'<button class="btn" id="rep">Make report</button>':''}${dls?'<button class="btn" id="csv">Export list</button>':''}</div><div id="gal"></div></div>`;
+  if(gs.length)$('#fl').onclick=e=>{const b=e.target.closest('button');if(b){S.gp=gs[b.dataset.n]??'*';V.gal()}};if(S.on.report)$('#rep').onclick=()=>{S.r={title:null,off:{},loc:1};go('report')};
+  const l=()=>{const r=inGal();$('#gal').innerHTML=r.map(p=>`<button data-id="${p.id}"><img src="${p.url}" alt="">${esc(p.m.place||co(p.m))}<span>${p.sample?'Sample photo':esc(when(p.m.time).split(' GMT')[0])}</span></button>`).join('')||`<p class="dim" style="grid-column:1/-1;font-size:15px">${photos.length?'No photo matches that search.':'No photos yet. Take one with the yellow button.'}</p>`};l();
+  $('#up').onclick=()=>$('#file').click();$('#q').oninput=e=>{S.q=e.target.value;l()};$('#gal').onclick=e=>{const b=e.target.closest('[data-id]');if(b){S.one=b.dataset.id;go('one')}};
+  if(dls)$('#csv').onclick=()=>{const q=v=>{const tx=typeof v=='string';v=String(v??'');if(tx&&/^\s*[=+\-@]|^[\t\r\n]/.test(v))v="'"+v;return'"'+v.replace(/"/g,'""')+'"'};save('MP_GPSCam photos.csv',new Blob(['\ufeff'+[['Time','Project','Place','Latitude','Longitude','Altitude m','Accuracy m','Note'],...photos.map(({m})=>[new Date(m.time).toISOString(),m.project,m.place,m.lat,m.lon,m.alt,m.acc,m.note])].map(r=>r.map(q).join(',')).join('\r\n')],{type:'text/csv'}))}},
+ one(){const p=photos.find(x=>x.id==S.one);if(!p)return go('gal');const m=p.m;$('#s-one').innerHTML=hd(p.sample?'Sample photo':'Photo').replace('data-go="cam" aria-label="Back to camera"','data-go="gal" aria-label="Back to gallery"')+`<div class="pad"><img class="shot" style="height:auto;border-radius:10px" src="${p.url}" alt="Photo with location stamp"><div class="row">${dls?'<button class="btn y" id="dl">Download</button>':''}${S.on.share?'<button class="btn y" id="sh">Share</button>':''}<button class="btn" id="cp">Copy location</button>${m.lat!=null?`<a class="btn" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${+m.lat},${+m.lon}">Open map</a>`:''}<button class="btn" id="del">Delete</button></div>
+  <dl><dt>Location</dt><dd>${esc(co(m))}</dd>${altx(m)?`<dt>Quality</dt><dd>${esc(altx(m))}</dd>`:''}<dt>Time</dt><dd>${esc(tm(m))}</dd>${m.project?`<dt>Project</dt><dd>${esc(m.project)}</dd>`:''}${m.note?`<dt>Note</dt><dd>${esc(m.note)}</dd>`:''}</dl></div>`;
+  if($('#sh'))$('#sh').onclick=()=>{S.sl=1;go('share')};if(dls)$('#dl').onclick=()=>save(fn(m),p.blob);
+  $('#cp').onclick=async()=>{if(m.lat==null)return say('This photo has no location.');const s=m.lat.toFixed(6)+', '+m.lon.toFixed(6);try{await navigator.clipboard.writeText(s);say('Copied '+s)}catch{say(s)}};
+  $('#del').onclick=async()=>{const i=photos.indexOf(p);photos.splice(i,1);await store('readwrite',s=>s.delete(p.id));go('gal');say('Photo deleted','Undo',async()=>{photos.splice(i,0,p);if(!p.sample)await store('readwrite',s=>s.put({id:p.id,blob:p.blob,raw:p.raw,m:p.m}));if(S.scr=='gal'||S.scr=='cam')V[S.scr]()})}},
+ set(){$('#s-set').innerHTML=hd('Settings')+`<div class="pad">${sws(EX,k=>k=='proj'&&S.on.proj?`<button class="btn" data-go="proj">${S.proj?'Project: '+esc(S.proj):'Choose a project'}</button>`:k=='logo'&&S.on.logo?`<label class="f" for="con" style="margin-top:4px">Company name</label><input type="text" id="con" maxlength="50" value="${esc(S.co)}"><div class="row"><button class="btn" id="lgb">${S.logo?'Change logo':'Add logo'}</button>${S.logo?'<button class="btn" id="lgx">Remove logo</button>':''}</div>`:'')}${sws(MX,()=>'')}</div>`;
+  $('#s-set').onchange=e=>{if(e.target.dataset.sw)flip(e.target)};if($('#con')){$('#con').oninput=e=>{S.co=e.target.value;keep();styles()};$('#lgb').onclick=()=>$('#lgf').click()}if($('#lgx'))$('#lgx').onclick=async()=>{S.logo='';await setLogo();keep();all()}},
+ proj(){const ns=names();$('#s-proj').innerHTML=hd('Project')+`<div class="pad"><p class="dim" style="font-size:15px">New photos and uploads go into the chosen project.</p><label class="f" for="np">New project</label><input type="text" id="np" maxlength="50" placeholder="Site, client or trip" value="${esc(S.d.np)}"><div class="row"><button class="btn y" id="npb">Add project</button></div><div style="margin-top:14px">${['',...ns].map((n,i)=>`<div style="display:flex;align-items:center;border-bottom:1px solid #35342c"><button class="pl" style="border:0;min-height:52px" data-n="${i}" aria-pressed="${n==S.proj}"><b>${esc(n)||'No project'}</b></button>${n?`<button class="btn" data-x="${i}" aria-label="Remove ${esc(n)}">Remove</button>`:''}</div>`).join('')}</div></div>`;
+  $('#np').oninput=e=>S.d.np=e.target.value;$('#npb').onclick=()=>{const n=(S.d.np||'').trim();if(!n)return say('Type a project name first.');if(!S.projs.includes(n))S.projs.push(n);S.proj=n;S.d.np='';keep();go('cam');say('New photos go into '+n)};
+  $('#s-proj').onclick=e=>{const b=e.target.closest('[data-n],[data-x]');if(!b)return;if(b.dataset.n){S.proj=['',...ns][b.dataset.n];keep();go('cam')}else{const n=ns[b.dataset.x-1],o=S.proj;S.projs=S.projs.filter(x=>x!=n);if(S.proj==n)S.proj='';keep();V.proj();say('Project removed. Its photos are kept.','Undo',()=>{S.projs.push(n);S.proj=o;keep();all()})}}},
+ share(){const p=photos.find(x=>x.id==S.one);if(!p||!S.on.share)return go('gal');if(!p.raw)S.sl=1;const m=S.sl?p.m:hide(p.m),cap=[m.place,m.project&&'Project: '+m.project,m.note,tm(m),S.sl&&m.lat!=null?co(m)+`\nhttps://www.google.com/maps/search/?api=1&query=${m.lat},${m.lon}`:''].filter(Boolean).join('\n');
+  $('#s-share').innerHTML=hd('Share').replace('data-go="cam" aria-label="Back to camera"','data-go="one" aria-label="Back to photo"')+`<div class="pad">${p.raw?seg('shl',{1:'With location',0:'Without location'},S.sl):'<p class="dim">This photo was saved before the share screen existed, so its location cannot be removed.</p>'}<img class="shot" id="shi" alt="Copy to share" style="height:auto;border-radius:10px;margin-top:12px" ${S.sl?`src="${p.url}"`:''}>${S.sl?'':'<p class="dim" style="margin-top:10px">Place, coordinates and the hidden file location are removed. The project, note and the picture itself can still give a place away.</p>'}<div class="cap">${esc(cap)}</div><div class="row">${dls?'<button class="btn y" id="shd">Download photo</button>':''}<button class="btn" id="shc">Copy caption</button></div><p class="dim" style="margin-top:12px">${dls?'Then attach the photo in WhatsApp, email or any other app.':'Press and hold the photo to save it.'}</p></div>`;
+  let bl=S.sl?p.blob:null;const id=p.id;if(!S.sl)createImageBitmap(p.raw).then(async i=>{const b=cv(i.width,i.height);b.getContext('2d').drawImage(i,0,0);bl=await finish(b,m);if(S.scr=='share'&&S.one==id&&!S.sl)$('#shi').src=URL.createObjectURL(bl)}).catch(()=>say('The copy could not be made.'));
+  if(p.raw)onseg('#shl',v=>S.sl=+v);if(dls)$('#shd').onclick=()=>bl?save(fn(m,!S.sl),bl):say('Still preparing the copy.');$('#shc').onclick=async()=>{try{await navigator.clipboard.writeText(cap);say('Caption copied')}catch{say('Copy was blocked. Select the caption and copy it.')}}},
+ report(){if(!S.on.report)return go('gal');const ps=inGal(),R=S.r;R.title??=S.gp!='*'?S.gp:'Photo report';$('#s-report').innerHTML=hd('PDF report').replace('data-go="cam" aria-label="Back to camera"','data-go="gal" aria-label="Back to gallery"')+`<div class="pad"><label class="f" for="rt" style="margin-top:0">Title</label><input type="text" id="rt" maxlength="70" value="${esc(R.title)}"><label class="opt" for="rl" style="margin-top:6px">Include locations<input type="checkbox" id="rl" ${R.loc?'checked':''}></label><canvas id="rpv" width="1240" height="1754" role="img" aria-label="First page of the report" style="width:100%;display:block;margin-top:14px;border-radius:4px;background:#fff"></canvas><p class="dim" id="rc" style="margin:8px 0"></p>${dls?'<button class="btn y" id="rd" style="width:100%">Download PDF</button>':'<p class="dim">Downloads are not available in this view.</p>'}<div id="rk" style="margin-top:12px">${ps.map(p=>`<label class="pk"><img src="${p.url}" alt=""><span>${esc(p.m.place||co(p.m))}<br><small class="dim">${esc(when(p.m.time).split(' GMT')[0])}</small></span><input type="checkbox" data-id="${p.id}" ${R.off[p.id]?'':'checked'}></label>`).join('')}</div></div>`;
+  const pick=()=>ps.filter(p=>!R.off[p.id]&&(R.loc||p.raw)).sort((a,b)=>a.m.time-b.m.time);let n=0;const pv=async()=>{const k=++n,l=pick(),pg=Math.max(1,Math.ceil(l.length/3)),sk=ps.filter(p=>!R.off[p.id]).length-l.length;$('#rc').textContent=`${l.length} photo${l.length==1?'':'s'}, ${pg} page${pg==1?'':'s'}. Page 1 shown.`+(sk?` ${sk} older photo${sk==1?'':'s'} left out because the location is printed on it.`:'');const c=await page(l,0,pg);if(k==n&&$('#rpv'))$('#rpv').getContext('2d').drawImage(c,0,0)};pv();
+  $('#rt').oninput=e=>{R.title=e.target.value;pv()};$('#rl').onchange=e=>{R.loc=e.target.checked?1:0;pv()};$('#rk').onchange=e=>{if(e.target.checked)delete R.off[e.target.dataset.id];else R.off[e.target.dataset.id]=1;pv()};
+  if(dls)$('#rd').onclick=async e=>{const l=pick();if(!l.length)return say('Choose at least one photo.');const b=e.target;b.disabled=true;try{const N=Math.ceil(l.length/3),o=[];for(let i=0;i<N;i++){say(`Making page ${i+1} of ${N}`);o.push(new Uint8Array(await(await jpg(await page(l,i,N))).arrayBuffer()))}await save((R.title.replace(/[^\p{L}\p{N} _-]/gu,'').trim()||'Photo report')+'.pdf',pdf(o))}catch{say('The report could not be made. Try fewer photos.')}b.disabled=false}}
+};
+/* ---------- extras ---------- */
+const names=()=>[...new Set([...S.projs,...(S.proj?[S.proj]:[])])];
+const hide=m=>({...m,lat:null,lon:null,alt:null,acc:null,how:'',place:'',hide:1});
+const fn=(m,h)=>{const t=new Date(m.time);return`${h?'Photo':'GPS'}_${t.getFullYear()}${z(t.getMonth()+1)}${z(t.getDate())}_${z(t.getHours())}${z(t.getMinutes())}${z(t.getSeconds())}.jpg`};
+const inGal=()=>photos.filter(p=>(S.gp=='*'||!S.on.proj||p.m.project==S.gp)&&[p.m.place,p.m.note,p.m.project,when(p.m.time),co(p.m)].join(' ').toLowerCase().includes(S.q.toLowerCase()));
+const isOn=k=>k=='grid'?S.grid:S.on[k];
+const sws=(o,x)=>Object.entries(o).map(([k,[t,d]])=>`<div class="set"><label for="sw-${k}"><span><b>${t}</b><small>${d}</small></span><input class="sw" type="checkbox" role="switch" id="sw-${k}" data-sw="${k}" ${isOn(k)?'checked':''}></label>${x(k)}</div>`).join('');
+function flip(e){const k=e.dataset.sw,v=e.checked?1:0,id=e.id;if(k=='grid')S.grid=v;else S.on[k]=v;keep();if((k=='share'&&S.scr=='share')||(k=='report'&&S.scr=='report'))go('gal');else if(k=='proj'&&S.scr=='proj')go('cam');else if(S.scr=='review'&&pend){Object.assign(pend.m,extra());all()}else all();document.getElementById(id)?.focus({preventScroll:true})}
+const setLogo=()=>new Promise(r=>{if(!S.logo){logoImg=null;return r()}const i=new Image();i.onload=()=>{logoImg=i;r()};i.onerror=()=>{logoImg=null;r()};i.src=S.logo});
+$('#lgf').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;const p=await read(f);if(!p)return say('That logo could not be opened. Try a PNG or JPEG.');const w=p.i.naturalWidth||300,h=p.i.naturalHeight||150,k=Math.min(1,360/w,180/h),c=cv(Math.max(1,w*k|0),Math.max(1,h*k|0));c.getContext('2d').drawImage(p.i,0,0,c.width,c.height);S.logo=c.toDataURL('image/png');await setLogo();keep();all();say('Logo added to new stamps')};
+async function page(l,i,N){const c=cv(1240,1754),x=c.getContext('2d'),F=(w,q)=>x.font=`${w} ${q}px Overpass,sans-serif`,R=S.r;x.fillStyle='#fff';x.fillRect(0,0,1240,1754);x.fillStyle=Y;x.fillRect(0,0,1240,170);x.fillStyle=K;
+ let rt=1160;if(S.on.logo&&logoImg){const k=Math.min(90/logoImg.height,240/logoImg.width),w=logoImg.width*k,h=logoImg.height*k;x.fillStyle='#fff';x.fillRect(rt-w-16,40,w+16,h+16);x.drawImage(logoImg,rt-w-8,48,w,h);rt-=w+40;x.fillStyle=K}
+ let q=46;F(800,q);while(x.measureText(R.title).width>rt-80&&q>20)F(800,--q);x.fillText(R.title,80,88);F(400,24);x.fillText([S.on.logo&&S.co,`${l.length} photo${l.length==1?'':'s'}`,'Made '+when(Date.now()).split(',')[0]].filter(Boolean).join('   '),80,130,rt-80);
+ const s=l.slice(i*3,i*3+3);for(let j=0;j<s.length;j++){const p=s[j],m=R.loc?p.m:hide(p.m),y=205+j*490,im=await createImageBitmap(p.raw||p.blob),k=Math.min(500/im.width,450/im.height),w=im.width*k,h=im.height*k;x.drawImage(im,80,y,w,h);im.close();let ty=y+30;x.fillStyle=K;
+  const T=(t,wt,z0,g=8)=>{F(wt,z0);let r='';const out=()=>{x.fillText(r,620,ty,540);ty+=z0*1.32};for(const a of String(t).split(' ')){if(r&&x.measureText(r+' '+a).width>540){out();r=a}else r=r?r+' '+a:a}if(r)out();ty+=g};
+  T('Photo '+(i*3+j+1),800,32,6);if(m.project)T('Project: '+m.project,600,24);if(!m.hide){if(m.place)T(m.place,600,26);T(co(m),400,25);if(altx(m))T(altx(m),400,24)}T(tm(m),400,24);if(m.note)T('Note: '+m.note,600,25);
+  if(j<s.length-1){x.fillStyle='#c9c5b0';x.fillRect(80,y+469,1080,2)}}
+ x.fillStyle='#54513f';F(400,22);x.fillText(`Page ${i+1} of ${N}`,80,1716);return c}
+function pdf(js){const E=new TextEncoder(),o=[],at=[];let n=0;const w=d=>{d=typeof d=='string'?E.encode(d):d;o.push(d);n+=d.length},ob=(i,...d)=>{at[i]=n;w(i+' 0 obj\n');d.forEach(w);w('\nendobj\n')};w('%PDF-1.4\n');ob(1,'<</Type/Catalog/Pages 2 0 R>>');ob(2,`<</Type/Pages/Count ${js.length}/Kids[${js.map((_,i)=>3+i*3+' 0 R').join(' ')}]>>`);
+ js.forEach((j,i)=>{const a=3+i*3,t='q 595 0 0 842 0 0 cm /I Do Q';ob(a,`<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]/Resources<</XObject<</I ${a+2} 0 R>>>>/Contents ${a+1} 0 R>>`);ob(a+1,`<</Length ${t.length}>>stream\n${t}\nendstream`);ob(a+2,`<</Type/XObject/Subtype/Image/Width 1240/Height 1754/ColorSpace/DeviceRGB/BitsPerComponent 8/Filter/DCTDecode/Length ${j.length}>>stream\n`,j,'\nendstream')});
+ const x=n;w(`xref\n0 ${at.length}\n0000000000 65535 f \n`+at.slice(1).map(v=>String(v).padStart(10,'0')+' 00000 n \n').join('')+`trailer<</Size ${at.length}/Root 1 0 R>>\nstartxref\n${x}\n%%EOF`);return new Blob(o,{type:'application/pdf'})}
+const IC={a:'M4 8h3l2-3h6l2 3h3v11H4zM12 16.500a3.500 3.500 0 1 0 0-7a3.500 3.500 0 0 0 0 7',b:'M12 21c4-5 6-8 6-11a6 6 0 0 0-12 0c0 3 2 6 6 11zM12 12a2 2 0 1 0 0-4a2 2 0 0 0 0 4',c:'M4 4h16v16H4zM4 14h16M7 17h7',d:'M12 21a9 9 0 1 0 0-18a9 9 0 0 0 0 18M12 17a5 5 0 1 0 0-10a5 5 0 0 0 0 10',e:'M4 20l1-4L16 5l3 3L8 19zM14 7l3 3',f:'M12 15V3M8 7l4-4l4 4M5 12v8h14v-8'};
+const SP=[['a','Open','Use the camera, or upload photos you already have.','cam'],['b','Get a location','The dot shows signal quality. Tap it to correct the place.','loc'],['c','Choose the stamp','Pick a style and the facts to print. It is remembered.','stamp'],['d','Shoot','The stamp shows live, so you see the final picture first.','shoot'],['e','Check','Add a note, then save or retake.','review'],['f','Save and share','Browse by project, make a PDF report, or share a copy.','gal']];
+let step=0;
+const tin=$('.top .in');const zoom=()=>{const a=tin.clientWidth;$('.phone').style.zoom=S.land?Math.min(1,a/770):1;$('#tip').hidden=!(S.land&&a<560)};
+const all=()=>{tin.classList.toggle('land',!!S.land);document.querySelectorAll('#ori button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.l==S.land));zoom();V[S.scr]();$('#steps').innerHTML=SP.map(([i,t,d],k)=>`<li><button data-k="${k}" ${k==step?'aria-current="step"':''}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${IC[i]}"/></svg><b>${t}</b><span>${d}</span></button></li>`).join('');
+ document.querySelectorAll('#styles button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.s==S.style));$('#ext').innerHTML=Object.entries(EX).map(([k,[t,d]])=>`<label for="x-${k}"><input class="sw" type="checkbox" role="switch" id="x-${k}" data-sw="${k}" ${S.on[k]?'checked':''}><b>${t}</b><span>${d}</span></label>`).join('');document.querySelectorAll('#sig button').forEach(b=>b.setAttribute('aria-pressed',!S.loc&&src=='scene'&&b.dataset.s==S.sig));styles()};
+function go(s,k){S.scr=s;document.querySelectorAll('.scr').forEach(e=>e.hidden=e.id!='s-'+s);step=k??{cam:0,loc:1,stamp:2,review:4,gal:5,one:5,share:5,report:5}[s];$('#toast').hidden=true;all()}
+const fit=i=>{const k=Math.min(1,2400/Math.max(i.naturalWidth,i.naturalHeight));return[Math.round(i.naturalWidth*k),Math.round(i.naturalHeight*k)]};
+function shoot(){if(src=='video'&&!video?.videoWidth)return say('The camera is still starting.');let[w,h]=S.land?[1440,1080]:[1080,1440];if(src=='photo')[w,h]=fit(img);const b=cv(w,h),n=src=='photo'&&pend?pend.m.note:nt();base(b.getContext('2d'),w,h);pend={b,m:{...meta(),note:n}};const f=$('#flash');f.style.opacity=1;setTimeout(()=>{f.style.opacity=0;go('review')},130)}
+function stop(){stream?.getTracks().forEach(t=>t.stop());stream=null;video=null}
+async function cam(){try{stop();const s=await navigator.mediaDevices.getUserMedia({video:{facingMode:facing,width:{ideal:1920},height:{ideal:1440}}});stream=s;video=document.createElement('video');video.muted=true;video.playsInline=true;video.srcObject=s;await video.play();if(src!='video'&&!S.loc?.how)S.loc=null;src='video';go('cam');if(!S.loc)say('Camera is on. Set your location so the stamp is right.','Set',()=>go('loc'));loop()}
+ catch(e){stop();src='scene';go('cam');say(e?.name=='NotFoundError'?'No camera found. Upload a photo instead.':'The camera is not available here. Upload a photo instead.')}}
+const loop=()=>{if(src!='video')return;draw();requestAnimationFrame(loop)};
+const ro=new ResizeObserver(zoom);ro.observe(tin);$('#ori').onclick=e=>{const b=e.target.closest('button');if(b){S.land=+b.dataset.l;keep();all()}};
+$('#shoot').onclick=shoot;$('#chip').onclick=()=>go('loc');$('#tostamp').onclick=()=>go('stamp');$('#togal').onclick=()=>go('gal');$('#gear').onclick=()=>go('set');$('#tag').onclick=()=>go('proj');$('#ext').onchange=e=>flip(e.target);
+$('#flip').onclick=()=>{facing=facing=='user'?'environment':'user';cam()};$('#src-scene').onclick=()=>{stop();src='scene';S.loc=null;go('cam')};$('#src-video').onclick=cam;
+const read=f=>new Promise(async ok=>{let x={};try{x=readExif(await f.arrayBuffer())}catch{}const i=new Image();i.onload=()=>ok({i,x});i.onerror=()=>ok(null);i.src=URL.createObjectURL(f)});
+const where=x=>isFinite(x.lat)&&isFinite(x.lon)?{lat:x.lat,lon:x.lon,alt:x.alt??null,acc:x.acc||null,how:'Location from photo file',place:''}:null;
+async function upload(fs){fs=[...fs];if(!fs.length)return;
+ if(fs.length==1){const p=await read(fs[0]);if(!p)return say('That picture could not be opened. Try a JPEG or PNG.');stop();pend=null;img=p.i;src='photo';imgTime=p.x.time||null;S.loc=where(p.x);S.d={};if(S.loc){shoot();setTimeout(()=>say('Location found in the photo'),200)}else{go('loc');say('This photo has no location in it. Enter one, or go back and shoot without it.')}return}
+ let n=0,no=0,bad=0,temp=0;const was=S.scr;for(const f of fs){say(`Stamping ${n+bad+1} of ${fs.length}`);const p=await read(f);if(!p){bad++;continue}const[w,h]=fit(p.i),b=cv(w,h);b.getContext('2d').drawImage(p.i,0,0,w,h);const l=where(p.x);if(!l)no++;
+  const m={...(l||{lat:null,lon:null}),...extra(),note:S.note==SN?'':S.note,time:p.x.time||Date.now(),late:!p.x.time};if(!(await add(b,m))[1])temp++;URL.revokeObjectURL(p.i.src);n++}
+ if(S.scr==was){S.q='';S.gp='*';go('gal')}say(`${n} photo${n==1?'':'s'} stamped.`+(no?` ${no} had no location.`:'')+(bad?` ${bad} could not be opened.`:'')+(temp?' Download them to keep them.':''))}
+$('#file').onchange=async e=>{const f=[...e.target.files];e.target.value='';await upload(f)};
+$('.sc').addEventListener('dragover',e=>e.preventDefault());$('.sc').addEventListener('drop',e=>{e.preventDefault();upload([...e.dataTransfer.files].filter(f=>f.type.startsWith('image/')))});
+$('.sc').addEventListener('click',e=>{const b=e.target.closest('[data-go]');if(b){if(S.scr=='review')pend=null;go(b.dataset.go)}});
+$('#steps').onclick=e=>{const b=e.target.closest('button');if(!b)return;const k=+b.dataset.k,s=SP[k][3];if(s=='shoot')go('cam',3);else if(s=='review'){if(pend)go('review');else shoot()}else go(s);if(innerWidth<=680)$('.phone').scrollIntoView({block:'start'})};
+$('#styles').innerHTML=Object.entries(ST).map(([k,[t,d]])=>`<button data-s="${k}"><canvas data-s="${k}" width="720" height="960" role="img" aria-label="${t} stamp example"></canvas><span><b>${t}</b>${d}</span></button>`).join('');
+$('#styles').onclick=e=>{const b=e.target.closest('button');if(b){S.style=b.dataset.s;keep();all()}};
+$('#sig').innerHTML=Object.entries(SG).map(([k,[n,t,d]])=>`<button data-s="${k}"><strong>${n}</strong><b>${t}</b><span>${d}</span><u>Try on the phone</u></button>`).join('');
+$('#sig').onclick=e=>{const b=e.target.closest('button');if(!b)return;S.sig=b.dataset.s;S.loc=null;stop();src='scene';go('cam');$('.phone').scrollIntoView({block:'center'});if(S.sig=='weak')say('Weak signal. Wait a moment for a better fix, or shoot now.')};
+async function start(d){if(d?.style)S={...S,...d,scr:d.scr=='review'?'cam':d.scr};await setLogo();await openDb();const r=await store('readonly',s=>s.getAll())||[];photos=r.map(p=>({...p,url:URL.createObjectURL(p.blob)})).sort((a,b)=>b.m.time-a.m.time);go(S.scr);
+ try{await Promise.race([Promise.all([400,600,800].map(w=>document.fonts.load(w+' 20px Overpass'))),new Promise(r=>setTimeout(r,2500))])}catch{}
+ if(!photos.length){const o=S.pi;for(const i of[1,2]){S.pi=i;const b=cv(720,960);scene(b.getContext('2d'),720,960,i);const m={...PL[i],acc:5,project:['','Canal survey','Hill trail'][i],note:['','Canal level check','Sunrise from the east wall'][i],time:Date.now()-i*864e5};S.pi=o;const blob=await finish(b,m);photos.push({id:'s'+i,blob,raw:await jpg(b),m,sample:1,url:URL.createObjectURL(blob)})}}
+ all()}
+const hot=window.claude?.hot;hot?.snapshot?.(()=>S);hot?.ready?hot.ready(start):start(hot?.data);
+setInterval(()=>{if(src!='video')draw()},1000);addEventListener('pagehide',stop);
+window.claude?.use?.('downloads').then(d=>{dls=d;if(d&&(['gal','one','share','report'].includes(S.scr)))V[S.scr]()}).catch(()=>{});
+}
+</script></body></html>
